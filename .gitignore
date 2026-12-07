@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.venv/
+.idea/
+.jbeval/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
