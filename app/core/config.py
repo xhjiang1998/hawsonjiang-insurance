@@ -1,4 +1,3 @@
-import logging
 from pathlib import Path
 
 from pydantic import Field, PostgresDsn, computed_field
@@ -10,7 +9,6 @@ APP_ROOT = Path(__file__).resolve().parents[2]
 
 class EnvSettings(BaseSettings):
     """公共配置，从项目根目录的 .env 文件读取设置。"""
-
     model_config = SettingsConfigDict(
         env_file=(APP_ROOT / ".env",),
         env_file_encoding="utf-8",
@@ -20,7 +18,6 @@ class EnvSettings(BaseSettings):
 
 class AppSettings(EnvSettings):
     """应用相关设置。"""
-
     name: str = Field(alias="APP_NAME")
     host: str = Field(alias="APP_HOST", default="127.0.0.1")
     port: int = Field(alias="APP_PORT", default=8001)
@@ -36,25 +33,55 @@ class DatabaseSettings(EnvSettings):
     port: int = Field(alias="DB_PORT", default=3306)
     name: str = Field(alias="DB_NAME", default="insurance")
     user: str = Field(alias="DB_USER", default="root")
-    password: str = Field(alias="DB_PASSWORD", default="itcast321bca")
+    password: str = Field(alias="DB_PASSWORD", default="")
+
+    # 补上 database.py 第 18-22 行用到的 5 个连接池参数（都有默认值，.env 可不写）
+    echo: bool = Field(alias="DB_ECHO", default=False)
+    pool_size: int = Field(alias="DB_POOL_SIZE", default=5)
+    max_overflow: int = Field(alias="DB_MAX_OVERFLOW", default=10)
+    pool_timeout: int = Field(alias="DB_POOL_TIMEOUT", default=30)
+    pool_recycle: int = Field(alias="DB_POOL_RECYCLE", default=1800)
 
     @computed_field
     @property
     def url(self)->str:
         return PostgresDsn.build(
-            scheme="postgres+asyncpg",
+            scheme="postgresql+psycopg",
             host=self.host,
             port=self.port,
             username=self.user,
-            password=self.password
+            password=self.password,
+            path=self.name
         ).encoded_string()
 
+    @computed_field
+    @property
+    def checkpoint_url(self) -> str:
+        # ③ 给 checkpointer.py 第 12 行用：psycopg_pool 原生只认 postgresql://，不能带 +psycopg
+        return PostgresDsn.build(
+            scheme="postgresql",
+            host=self.host,
+            port=self.port,
+            username=self.user,
+            password=self.password,
+            path=self.name,
+        ).encoded_string()
+
+class LLMSettings(EnvSettings):
+    # 4. 新增 LLM 配置类
+    chat_model: str = Field(alias="LLM_CHAT_MODEL")
+    model_provider: str = Field(alias="LLM_MODEL_PROVIDER", default="openai")
+    base_url: str = Field(alias="LLM_BASE_URL")
+    api_key: str = Field(alias="LLM_API_KEY")
+
 class LoggingSettings(EnvSettings):
-    level: int = Field(alias="LOG_LEVEL", default=logging.INFO)
+    level: str = Field(alias="LOG_LEVEL", default="INFO")
 
 class Settings(EnvSettings):
     app: AppSettings = Field(default_factory=AppSettings)
     db: DatabaseSettings = Field(default_factory=DatabaseSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
 
+# 项目启动直接初始化
 settings = Settings()

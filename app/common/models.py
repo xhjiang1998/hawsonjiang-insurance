@@ -19,16 +19,16 @@ class BaseModel(DeclarativeBase):
         return f"{cls_name}({attrs})"
 
 # 通用时间戳混入类，这样其他模型就不用重复定义时间字段
-class CreateAtMixin(BaseModel):
+class CreateAtMixin():
     """ func.now（）会让数据库在插入时白动生成服务器时间（如 PostgreSQL 的 NOW（））"""
-    created_at : Mapped(datetime) = mapped_column(
+    created_at : Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),  # 默认值
     )
 
-class UpdateAtMixin(BaseModel):
+class UpdateAtMixin():
     """ onupdate = func.now（）会在数据行更新的时候，由SQLAIchemy自动更新该字段"""
-    created_at : Mapped(datetime) = mapped_column(
+    updated_at : Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         onupdate=func.now(),
