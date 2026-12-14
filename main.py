@@ -1,18 +1,19 @@
 from contextlib import asynccontextmanager
 import uvicorn
+from starlette.responses import JSONResponse
+from fastapi import FastAPI, Request
 
 from app.agent.insurance_advisor import init_insurance_agent
 from app.core.config import settings
-
-from fastapi import FastAPI
-
+from app.modules.chat.router import router as chat_router
+from app.modules.chat_thread.router import router as chat_thread_router
+from app.core.exceptions import ApplicationError
 from app.core.logging import configure_logging, get_logger
 
 # 1. 给整个项目的日志系统做全局初始化设置
 configure_logging(settings.logging.level)
 # 2. 拿到一个属于当前这个 .py 文件的日志记录器对象
 logger = get_logger(__name__)
-
 
 
 @asynccontextmanager
@@ -44,9 +45,15 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-
-from app.modules.chat.router import router as chat_router
 app.include_router(chat_router)
+app.include_router(chat_thread_router)
+
+@app.exception_handler(ApplicationError)
+async def application_error(request:Request, exc: ApplicationError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"code": exc.code, "message": exc.message},
+    )
 
 if __name__ == "__main__":
-    uvicorn.run(app, host = settings.app.host , port  = settings.app.port)
+    uvicorn.run(app, host=settings.app.host, port=settings.app.port)

@@ -28,7 +28,7 @@ engine: AsyncEngine = create_async_engine(
 )
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
     """ 为每个 FastAPI 请求创建独立的 AsyncSession，适用于依赖注入。"""
-    async with AsyncSession(engine) as session:
+    async with AsyncSession(engine, expire_on_commit = False) as session:
         # return session：把东西交出去，函数立刻结束。yield session：把东西暂时“借”出去用，函数在这里暂停；等外面用完了，再回到 yield 后面继续做收尾清理。
         yield session
 

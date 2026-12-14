@@ -22,7 +22,7 @@ async def init_insurance_agent(checkpointer : Checkpointer) -> CompiledStateGrap
         settings.llm.chat_model,
         model_provider=settings.llm.model_provider,
         base_url = settings.llm.base_url,
-        api_key = settings.llm.api_key
+        api_key = settings.llm.api_key,
     )
 
 
