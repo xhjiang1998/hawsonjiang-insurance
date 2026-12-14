@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Header
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import StreamingResponse
 
 from app.infra.database import get_session
 from app.modules.chat.service import ChatService
@@ -22,5 +23,10 @@ def get_chat_service(
 async def chat(request: ChatRequest,
                user_id: Annotated[int,Header(alias=('x-user-id'))],
                service: ChatService = Depends(get_chat_service)):
-    response = await service.chat_stream(user_id, request)
-    return response
+    # 0.在开启流之前先做归属校验，失败可直接返回 400 JSON
+    await service.validate(user_id, request)
+    return StreamingResponse(service.chat_stream(user_id, request),
+                             media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache",
+                                      "X-Accel-Buffering": "no",},
+                             )

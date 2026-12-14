@@ -1,4 +1,7 @@
-from langchain_core.messages import HumanMessage
+import json
+from collections.abc import AsyncGenerator
+
+from langchain_core.messages import HumanMessage, AIMessageChunk
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,17 +24,18 @@ class ChatService:
         self.repository = ChatThreadRepository(session)
         self.agent = agent
 
+    async def validate(self, user_id: int, req: ChatRequest) -> None:
+        chat_thread = await self.repository.required_owner(user_id, req.thread_id)
 
-    async def chat_stream(self, user_id: int, request: ChatRequest):
-        required_owner = await self.repository.required_owner(user_id, request.thread_id)
+        # Python 的真值判断（Truthiness）机制——if 后面不一定非要是 True / False：
+        # 在 Python 里：None、0、""、[]、False 都会被当成假（False）；
+        # 正常的对象实例（比如查出来的 ChatThread 对象）都会被当成真（True）。
+        if not chat_thread:
+            raise ChatThreadNotFound()
 
-        """
-        Python 的真值判断（Truthiness）机制——if 后面不一定非要是 True / False：
-        在 Python 里：None、0、""、[]、False 都会被当成假（False）；
-        正常的对象实例（比如查出来的 ChatThread 对象）都会被当成真（True）。
-        """
-        # if not required_owner:
-        #     raise ChatThreadNotFound()
+    async def chat_invoke(self, user_id: int, request: ChatRequest):
+        # 0.在开启流之前先做归属校验，失败可直接返回 400 JSON
+        await self.validate(user_id, request)
 
         # 1.组织消息
         _input = {"messages": [HumanMessage(request.message)]}
@@ -43,6 +47,27 @@ class ChatService:
         response = await self.agent.ainvoke(_input, config)
 
         return response["messages"][-1].content
+
+    async def chat_stream(self, user_id: int, request: ChatRequest)-> AsyncGenerator[str, None]:
+
+        # 1.组织消息
+        _input = {"messages": [HumanMessage(request.message)]}
+
+        # 2.组织config，实现会话记忆
+        config = {"configurable": {"thread_id": str(request.thread_id)}}
+
+        # 3. 等待回答
+        async for chunk, _metadata in self.agent.astream(
+            _input,
+            config=config,
+            stream_mode="messages",
+        ):
+            if isinstance(chunk, AIMessageChunk) and chunk.content:
+                payload = json.dumps({"content": chunk.content},ensure_ascii=False)
+                yield f"data: {payload}\n\n"
+
+        yield "data: [DONE]\n\n"
+
 
 
 """
